@@ -1,0 +1,11 @@
+{
+  "name": "Registro Rifornimenti",
+  "short_name": "Rifornimenti",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f6f5fb",
+  "theme_color": "#6d4aff",
+  "icons": [
+    { "src": "icona.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

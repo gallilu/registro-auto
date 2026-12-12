@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#6d4aff">
+<link rel="manifest" href="manifest.json">
+<title>Registro Rifornimenti – Opel</title>
+<style>
+:root{ --accent:#6d4aff; --bg:#f6f5fb; --card:#fff; --txt:#1c1b22; --muted:#6b6a76; --border:#e4e2ef; }
+*{box-sizing:border-box; margin:0; padding:0;}
+body{font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--txt); padding:16px;}
+h1{font-size:1.35rem; margin-bottom:4px; color:var(--accent);}
+.sub{color:var(--muted); font-size:.85rem; margin-bottom:16px;}
+.card{background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px;}
+.grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px;}
+label{display:block; font-size:.78rem; color:var(--muted); margin-bottom:3px; font-weight:600;}
+input,select{width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-size:.95rem; background:#fff;}
+input:focus,select:focus{outline:2px solid var(--accent); outline-offset:-1px;}
+.btn{padding:9px 14px; border:none; border-radius:8px; cursor:pointer; font-size:.9rem; font-weight:600; background:var(--accent); color:#fff;}
+.btn.sec{background:#eeeaf9; color:var(--accent);}
+.btn.danger{background:#fdeaea; color:#c0392b;}
+.btn:hover{filter:brightness(1.05);}
+.actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;}
+.kpis{display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px;}
+.kpi{background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px;}
+.kpi .v{font-size:1.25rem; font-weight:700; color:var(--accent);}
+.kpi .t{font-size:.75rem; color:var(--muted); margin-top:2px;}
+table{width:100%; border-collapse:collapse; font-size:.85rem;}
+th{text-align:left; color:var(--muted); font-size:.72rem; text-transform:uppercase; padding:6px 8px; border-bottom:2px solid var(--border);}
+td{padding:6px 8px; border-bottom:1px solid var(--border); white-space:nowrap;}
+tr:hover td{background:#f4f1ff;}
+.tblwrap{overflow-x:auto;}
+.met{color:#1a8a5c; font-weight:600;}
+.ben{color:#c77b1e; font-weight:600;}
+#chartwrap{margin-top:8px;}
+.toolbar{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;}
+.msg{position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:var(--txt); color:#fff; padding:10px 18px; border-radius:8px; font-size:.9rem; opacity:0; transition:.3s; pointer-events:none; z-index:99;}
+.msg.show{opacity:1;}
+h2{font-size:1.05rem; margin-bottom:10px;}
+.small{font-size:.78rem; color:var(--muted);}
+.reminder{background:#fff4e0; border:1px solid #f0c060; color:#8a6100; padding:10px 14px; border-radius:10px; margin-bottom:14px; display:none; font-size:.9rem; font-weight:600;}
+</style>
+</head>
+<body>
+<h1>⛽ Registro Rifornimenti – Opel Metano</h1>
+<div class="sub">Webapp offline • i dati sono salvati nel browser • import/export .xlsx e backup .json</div>
+<div class="kpis" id="kpis"></div>
+<br>
+<div class="reminder" id="reminder"></div>
+<div class="card">
+<h2>Nuovo rifornimento</h2>
+<div class="grid">
+<div><label>Data</label><input type="date" id="f_data"></div>
+<div><label>Carburante</label><select id="f_carb"><option>Metano</option><option>Benzina</option></select></div>
+<div><label>Prezzo (€/kg o €/L)</label><input type="number" step="0.001" id="f_prezzo"></div>
+<div><label>Quantità (kg/L)</label><input type="number" step="0.01" id="f_qta"></div>
+<div><label>Importo (€)</label><input type="number" step="0.01" id="f_importo"></div>
+<div><label>Km totali</label><input type="number" id="f_km"></div>
+<div><label>Km percorsi</label><input type="number" id="f_kmp"></div>
+<div><label>Pieno</label><select id="f_pieno"><option value="1">Sì</option><option value="0">No (rabbocco)</option></select></div>
+<div><label>Percorso</label><input type="text" id="f_perc" value="Misto"></div>
+<div><label>Distributore / Note</label><input type="text" id="f_note"></div>
+</div>
+<div class="actions">
+<button class="btn" onclick="salvaForm()">💾 Salva</button>
+<button class="btn sec" onclick="resetForm()">✖ Annulla</button>
+</div>
+</div>
+<div class="toolbar">
+<button class="btn" onclick="document.getElementById('imp_xlsx').click()">📥 Importa .xlsx</button>
+<button class="btn sec" onclick="esportaXlsx()">📤 Esporta .xlsx</button>
+<button class="btn" onclick="esportaDrive()">☁️ Esporta su Drive</button>
+<button class="btn sec" onclick="esportaJson()">🗂️ Backup .json</button>
+<button class="btn sec" onclick="document.getElementById('imp_json').click()">♻️ Ripristina .json</button>
+<input type="file" id="imp_xlsx" accept=".xlsx" hidden>
+<input type="file" id="imp_json" accept=".json" hidden>
+</div>
+<div class="card"><h2>Grafico – spesa mensile ultimi 12 mesi (€)</h2><div id="chartwrap"></div></div>
+<div class="card">
+<h2>Cronologia (<span id="count">0</span> rifornimenti)</h2>
+<div class="small">Clicca ✎ per modificare una riga. I km percorsi vengono suggeriti automaticamente dalla differenza con il rifornimento precedente.</div>
+<br>
+<div class="tblwrap">
+<table id="tbl"></table>
+</div>
+</div>
+<div class="msg" id="msg"></div>
+<script>
+/* ================= DATI ================= */
+const LSKEY = "registro_rifornimenti_v1";
+let record = [];
+try { record = JSON.parse(localStorage.getItem(LSKEY) || "[]"); } catch(e){ record = []; }
+let editId = null;
+function salva() { localStorage.setItem(LSKEY, JSON.stringify(record)); }
+function toast(m) { const el=document.getElementById("msg"); el.textContent=m; el.classList.add("show"); setTimeout(()=>el.classList.remove("show"),2500); }
+
+/* ================= UTILITÀ DATE ================= */
+function dISO(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function parseData(v){
+  if (v == null || v === "") return null;
+  if (typeof v === "number" && v > 20000) { // seriale Excel
+    const ms = (v - 25569) * 86400000; const d = new Date(ms);
+    return isNaN(d) ? null : dISO(d);
+  }
+  const s = String(v).trim().replace(/["]/g,"");
+  let m = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})/);
+  if (m) { let y = +m[3]; if (y < 100) y += 2000; const d = new Date(y, m[2]-1, m[1]); return isNaN(d) ? null : dISO(d); }
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) { const d = new Date(+m[1], m[2]-1, m[3]); return isNaN(d) ? null : dISO(d); }
+  return null;
+}
+function fmtData(iso){ if(!iso) return ""; const p=iso.split("-"); return p[2]+"/"+p[1]+"/"+p[0]; }
+function num(v){ if(v==null||v==="") return null; if(typeof v==="number") return v; const x=parseFloat(String(v).replace(/[€\s]/g,"").replace(",",".")); return isNaN(x)?null:x; }
+function eur(v){ return v==null ? "" : v.toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2})+" €"; }
+
+/* ================= CONSUMI ================= */
+function ricalcolaConsumi(){
+  record.sort((a,b)=> a.kmTotali!=null && b.kmTotali!=null ? a.kmTotali-b.kmTotali : String(a.data).localeCompare(String(b.data)));
+  let lastKm = null;
+  for (const r of record){
+    if (r.kmTotali != null && lastKm != null && r.kmTotali > lastKm && !r.kmPercorsi) r.kmPercorsi = r.kmTotali - lastKm;
+    if (r.kmTotali != null) lastKm = r.kmTotali;
+    r.consumo = (r.pieno && r.kmPercorsi > 0 && r.quantita > 0) ? +(r.kmPercorsi / r.quantita).toFixed(2) : null;
+  }
+}
+
+/* ================= FORM ================= */
+function calcolaImporto(){
+  const p=+document.getElementById("f_prezzo").value||0, q=+document.getElementById("f_qta").value||0;
+  if(p&&q) document.getElementById("f_importo").value=(p*q).toFixed(2);
+}
+document.getElementById("f_prezzo").addEventListener("input", calcolaImporto);
+document.getElementById("f_qta").addEventListener("input", calcolaImporto);
+document.getElementById("f_km").addEventListener("change", ()=>{
+  const km = +document.getElementById("f_km").value; if (!km) return;
+  const sorted = [...record].sort((a,b)=>a.kmTotali-b.kmTotali);
+  const prev = sorted.filter(r=>r.kmTotali!=null && r.kmTotali<km).pop();
+  if (prev && !document.getElementById("f_kmp").value) document.getElementById("f_kmp").value = km - prev.kmTotali;
+});
+function salvaForm(){
+  const g = id => document.getElementById(id);
+  const data = g("f_data").value;
+  if (!data) { toast("Inserisci la data"); return; }
+  const r = {
+    id: editId || (Date.now()+"_"+Math.random().toString(36).slice(2,7)),
+    data,
+    carburante: g("f_carb").value,
+    prezzo: num(g("f_prezzo").value),
+    quantita: num(g("f_qta").value),
+    importo: num(g("f_importo").value),
+    kmTotali: num(g("f_km").value),
+    kmPercorsi: num(g("f_kmp").value),
+    pieno: g("f_pieno").value === "1",
+    percorso: g("f_perc").value,
+    note: g("f_note").value
+  };
+  if (editId) { const i = record.findIndex(x=>x.id===editId); if(i>=0) record[i]=r; toast("Modificato ✓"); }
+  else { record.push(r); toast("Salvato ✓"); }
+  ricalcolaConsumi(); salva(); render(); resetForm();
+}
+function resetForm(){
+  editId=null;
+  ["f_data","f_prezzo","f_qta","f_importo","f_km","f_kmp","f_note"].forEach(i=>document.getElementById(i).value="");
+  document.getElementById("f_carb").value="Metano";
+  document.getElementById("f_perc").value="Misto";
+  document.getElementById("f_pieno").value="1";
+}
+function modifica(id){
+  const r=record.find(x=>x.id===id); if(!r) return;
+  editId=id; const g=x=>document.getElementById(x);
+  g("f_data").value=r.data;
+  g("f_carb").value=r.carburante||"Metano";
+  g("f_prezzo").value=r.prezzo??"";
+  g("f_qta").value=r.quantita??"";
+  g("f_importo").value=r.importo??"";
+  g("f_km").value=r.kmTotali??"";
+  g("f_kmp").value=r.kmPercorsi??"";
+  g("f_pieno").value=r.pieno?"1":"0";
+  g("f_perc").value=r.percorso||"Misto";
+  g("f_note").value=r.note||"";
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+function elimina(id){
+  if(confirm("Eliminare questo rifornimento?")){
+    record=record.filter(x=>x.id!==id); salva(); render(); toast("Eliminato");
+  }
+}
+
+/* ================= RENDER ================= */
+function render(){
+  ricalcolaConsumi();
+  const rows = [...record].sort((a,b)=>String(b.data).localeCompare(String(a.data)));
+  document.getElementById("count").textContent = rows.length;
+  let h = "<tr><th>Data</th><th>Carb.</th><th>Prezzo</th><th>Qtà</th><th>Importo</th><th>Km tot.</th><th>Km perc.</th><th>Pieno</th><th>Cons.</th><th>Note</th><th></th></tr>";
+  for (const r of rows){
+    const cls = r.carburante==="Benzina" ? "ben" : "met";
+    h += "<tr><td>"+fmtData(r.data)+"</td><td class='"+cls+"'>"+r.carburante+"</td>" +
+      "<td>"+(r.prezzo!=null?r.prezzo.toFixed(3):"")+"</td><td>"+(r.quantita!=null?r.quantita:"")+"</td>" +
+      "<td>"+eur(r.importo)+"</td><td>"+(r.kmTotali!=null?r.kmTotali.toLocaleString("it-IT"):"")+"</td>" +
+      "<td>"+(r.kmPercorsi!=null?r.kmPercorsi:"")+"</td><td>"+(r.pieno?"✓":"")+"</td>" +
+      "<td>"+(r.consumo?r.consumo.toFixed(2):"")+"</td><td class='small'>"+(r.note||"")+"</td>" +
+      "<td><button class='btn sec' style='padding:3px 8px' onclick='modifica(\""+r.id+"\")'>✎</button> " +
+      "<button class='btn danger' style='padding:3px 8px' onclick='elimina(\""+r.id+"\")'>🗑</button></td></tr>";
+  }
+  document.getElementById("tbl").innerHTML = h;
+  /* KPI */
+  const met = record.filter(r=>r.carburante!=="Benzina");
+  const tot = record.reduce((s,r)=>s+(r.importo||0),0);
+  const kms = record.map(r=>r.kmTotali).filter(k=>k!=null);
+  const kmMin = Math.min(...kms), kmMax = Math.max(...kms);
+  const kmTot = kms.length ? kmMax-kmMin : 0;
+  const piani = met.filter(r=>r.pieno && r.consumo>3 && r.consumo<60);
+  const consMed = piani.length ? piani.reduce((s,r)=>s+r.consumo,0)/piani.length : 0;
+  const spMet = met.reduce((s,r)=>s+(r.importo||0),0);
+  document.getElementById("kpis").innerHTML = kpi(eur(tot), "Spesa totale") +
+    kpi(kmTot.toLocaleString("it-IT")+" km", "Km registrati") +
+    kpi(kmTot&&tot ? (tot/kmTot).toFixed(3)+" €/km" : "--", "Costo al km") +
+    kpi(consMed ? consMed.toFixed(2)+" km/kg" : "--", "Consumo medio metano") +
+    kpi(eur(spMet), "Spesa metano") + kpi(eur(tot-spMet), "Spesa benzina");
+  function kpi(v,t){ return "<div class='kpi'><div class='v'>"+v+"</div><div class='t'>"+t+"</div></div>"; }
+  renderGrafico();
+}
+
+/* ================= GRAFICO SVG ================= */
+function renderGrafico(){
+  const now = new Date();
+  const mesi = [];
+  for (let i=11;i>=0;i--){
+    const d=new Date(now.getFullYear(), now.getMonth()-i, 1);
+    mesi.push({key:d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"),
+      label:["Gen","Feb","Mar","Apr","Mag","Giu","Lug","Ago","Set","Ott","Nov","Dic"][d.getMonth()], v:0});
+  }
+  for (const r of record){ const k = String(r.data).slice(0,7); const m = mesi.find(x=>x.key===k); if (m) m.v += r.importo||0; }
+  const W=720,H=190,pad=30,bw=(W-pad*2)/12, max=Math.max(...mesi.map(m=>m.v),1);
+  let svg="<svg viewBox='0 0 "+W+" "+H+"' style='width:100%;height:auto'>";
+  svg+="<line x1='"+pad+"' y1='"+(H-20)+"' x2='"+(W-10)+"' y2='"+(H-20)+"' stroke='#e4e2ef'/>";
+  for (let i=0;i<12;i++){
+    const m=mesi[i];
+    const bh=Math.round((m.v/max)*(H-55));
+    const x=pad+i*bw+6;
+    svg+="<rect x='"+x+"' y='"+(H-20-bh)+"' width='"+(bw-12)+"' height='"+bh+"' rx='3' fill='#6d4aff'/>";
+    if (m.v>0) svg+="<text x='"+(x+(bw-12)/2)+"' y='"+(H-26-bh)+"' font-size='9' text-anchor='middle' fill='#6b6a76'>"+Math.round(m.v)+"</text>";
+    svg+="<text x='"+(x+(bw-12)/2)+"' y='"+(H-7)+"' font-size='9' text-anchor='middle' fill='#6b6a76'>"+m.label+"</text>";
+  }
+  svg+="</svg>";
+  document.getElementById("chartwrap").innerHTML = svg;
+}
+
+/* ================= ZIP READER (per leggere xlsx) ================= */
+async function unzip(buf){
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  let e = -1;
+  for (let i=u8.length-22; i>=Math.max(0,u8.length-22-65536); i--) if (dv.getUint32(i,true) === 0x06054b50) { e=i; break; }
+  if (e<0) throw new Error("File ZIP non valido");
+  const count = dv.getUint16(e+10,true), off0 = dv.getUint32(e+16,true);
+  const dec = new TextDecoder(), files = {};
+  let off = off0;
+  for (let i=0;i<count;i++){
+    const nameLen=dv.getUint16(off+28,true), extraLen=dv.getUint16(off+30,true), commLen=dv.getUint16(off+32,true);
+    const compSize=dv.getUint32(off+20,true), method=dv.getUint16(off+10,true), localOff=dv.getUint32(off+42,true);
+    const name = dec.decode(u8.slice(off+46, off+46+nameLen));
+    const lNameLen = dv.getUint16(localOff+26,true), lExtraLen = dv.getUint16(localOff+28,true);
+    const start = localOff+30+lNameLen+lExtraLen;
+    let data = u8.slice(start, start+compSize);
+    if (method===8) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+    files[name] = dec.decode(data);
+    off += 46+nameLen+extraLen+commLen;
+  }
+  return files;
+}
+function colIndex(ref){ const s=ref.match(/[A-Z]+/)[0]; let c=0; for(const ch of s) c=c*26+(ch.charCodeAt(0)-64); return c-1; }
+function cellText(cellXml, shared){
+  if (/<is>[\s\S]*<\/is>/.test(cellXml)) return (cellXml.match(/<t[^>]*>([\s\S]*?)<\/t>/g)||[]).map(t=>t.replace(/<[^>]+>/g,"")).join("");
+  const vm = cellXml.match(/<v>([\s\S]*?)<\/v>/);
+  if (!vm) return "";
+  if (/t="s"/.test(cellXml)) return shared[+vm[1]] ?? "";
+  return vm[1];
+}
+function parseShared(xml){
+  if (!xml) return [];
+  const out=[];
+  const sis = xml.match(/<si\b[^>]*(?:\/>|>[\s\S]*?<\/si>)/g)||[];
+  for (const si of sis){
+    out.push((si.match(/<t[^>]*>([\s\S]*?)<\/t>/g)||[]).map(t=>t.replace(/<[^>]+>/g,"")).join(""));
+  }
+  return out;
+}
+
+/* ================= IMPORT XLSX ================= */
+document.getElementById("imp_xlsx").addEventListener("change", async ev=>{
+  const f = ev.target.files[0]; ev.target.value="";
+  if (!f) return;
+  try {
+    const files = await unzip(await f.arrayBuffer());
+    const shared = parseShared(files["xl/sharedStrings.xml"]);
+    const sheetNames = Object.keys(files).filter(n=>/^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort();
+    const sheet = sheetNames[sheetNames.length-1]; // ultimo foglio = rifornimenti
+    const xml = files[sheet];
+    const rowXmls = xml.match(/<row\b[^>]*(?:\/>|>[\s\S]*?<\/row>)/g)||[];
+    let grid = [];
+    for (const rx of rowXmls){
+      const cells = rx.match(/<c\b[^>]*(?:\/>|>[\s\S]*?<\/c>)/g)||[];
+      const row = [];
+      for (const cx of cells){ const rm=cx.match(/r="([A-Z]+\d+)"/); if(rm) row[colIndex(rm[1])]=cx; }
+      grid.push(row.map(cx=>cx?cellText(cx,shared):""));
+    }
+    // trova riga intestazione
+    let hIdx=-1;
+    for (let i=0;i<grid.length;i++){ if (grid[i].some(c=>/^\s*data\s*$/i.test(String(c)))) { hIdx=i; break; } }
+    if (hIdx<0) throw new Error("Colonna 'Data' non trovata");
+    const head = grid[hIdx].map(c=>String(c).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""));
+    const col = names=> head.findIndex(h=>names.some(n=>h.includes(n)));
+    const C = { data:col(["data"]), carb:col(["carburante","fuel"]), prezzo:col(["prezzo"]),
+      qta:col(["quantita","qta","litri"]), imp:col(["importo","costo tot"]), km:col(["km totali"]),
+      kmp:col(["km percorsi"]), pieno:col(["pieno"]), perc:col(["percorso"]), note:col(["distributore","note"]) };
+    let aggiunti=0, saltati=0;
+    const vedi = new Set(record.map(r=>r.data+"|"+r.kmTotali+"|"+r.importo));
+    for (let i=hIdx+1;i<grid.length;i++){
+      const g = grid[i];
+      const data = parseData(g[C.data]); if (!data) { saltati++; continue; }
+      const imp = num(g[C.imp]); const km = num(g[C.km]);
+      const key = data+"|"+km+"|"+imp;
+      if (vedi.has(key)) continue;
+      const pv = num(g[C.pieno]);
+      record.push({
+        id: "imp_"+Date.now()+"_"+Math.random().toString(36).slice(2,8),
+        data,
+        carburante: String(g[C.carb]||"Metano").trim(),
+        prezzo: num(g[C.prezzo]),
+        quantita: num(g[C.qta]),
+        importo: imp,
+        kmTotali: km,
+        kmPercorsi: num(g[C.kmp]),
+        pieno: !!(pv===1 || pv===true || (typeof pv==="string" && /^(x|si|sì|1|vero|pieno)$/i.test(pv.trim()))),
+        percorso: String(g[C.perc]||"").trim(),
+        note: String(g[C.note]||"").trim()
+      });
+      vedi.add(key); aggiunti++;
+    }
+    ricalcolaConsumi(); salva(); render();
+    toast("Importati "+aggiunti+" rifornimenti ("+saltati+" righe vuote saltate)");
+  } catch(err){
+    alert("Errore durante l'importazione: "+err.message);
+  }
+});
+
+/* ================= ZIP WRITER (per generare xlsx) ================= */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c;}return t;})();
+function crc32(u8){ let c=0xFFFFFFFF; for(let i=0;i<u8.length;i++) c=CRC[(c^u8[i])&0xFF]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function zipWrite(entries){
+  const enc=new TextEncoder();
+  const chunks=[], central=[];
+  let offset=0;
+  const dtime=0, ddate=((26)<<9)|(12<<5)|1; // 1 dic 2026
+  for (const e of entries){
+    const nameB=enc.encode(e.name), crc=crc32(e.data), sz=e.data.length;
+    const lh=new DataView(new ArrayBuffer(30));
+    lh.setUint32(0,0x04034b50,true); lh.setUint16(4,20,true);
+    lh.setUint16(8,0,true); lh.setUint16(10,dtime,true);
+    lh.setUint16(12,ddate,true); lh.setUint32(14,crc,true);
+    lh.setUint32(18,sz,true); lh.setUint32(22,sz,true);
+    lh.setUint16(26,nameB.length,true);
+    chunks.push(new Uint8Array(lh.buffer),nameB,e.data);
+    central.push({nameB,crc,sz,offset});
+    offset+=30+nameB.length+sz;
+  }
+  let cdSize=0; const cd=[];
+  for (const c of central){
+    const h=new DataView(new ArrayBuffer(46));
+    h.setUint32(0,0x02014b50,true);
+    h.setUint16(4,20,true); h.setUint16(6,20,true);
+    h.setUint16(10,dtime,true); h.setUint16(12,ddate,true);
+    h.setUint32(16,c.crc,true); h.setUint32(20,c.sz,true);
+    h.setUint32(24,c.sz,true); h.setUint16(28,c.nameB.length,true);
+    h.setUint32(42,c.offset,true);
+    cd.push(new Uint8Array(h.buffer),c.nameB);
+    cdSize+=46+c.nameB.length;
+  }
+  const eo=new DataView(new ArrayBuffer(22));
+  eo.setUint32(0,0x06054b50,true);
+  eo.setUint16(8,central.length,true); eo.setUint16(10,central.length,true);
+  eo.setUint32(12,cdSize,true); eo.setUint32(16,offset,true);
+  return new Blob([...chunks,...cd,new Uint8Array(eo.buffer)],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+function cellRef(r,c){ let s=""; c++; while(c>0){ c--; s=String.fromCharCode(65+(c%26))+s; c=Math.floor(c/26); } return s+(r+1); }
+function sheetXml(rows){
+  let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';
+  rows.forEach((row,ri)=>{
+    x+='<row r="'+(ri+1)+'">';
+    row.forEach((v,ci)=>{
+      if (v==="" || v==null) return;
+      const ref=cellRef(ri,ci);
+      if (typeof v==="number" && isFinite(v)) x+='<c r="'+ref+'" t="n"><v>'+v+'</v></c>';
+      else x+='<c r="'+ref+'" t="inlineStr"><is><t xml:space="preserve">'+esc(v)+'</t></is></c>';
+    });
+    x+='</row>';
+  });
+  return x+'</sheetData></worksheet>';
+}
+
+/* ================= EXPORT XLSX ================= */
+function esportaXlsx(){
+  ricalcolaConsumi();
+  const header=["Data","Carburante","Prezzo","Quantità","Importo","Km totali","Km percorsi","Pieno","Consumo","Percorso","Distributore/Note"];
+  const rows=[header];
+  [...record].sort((a,b)=>String(a.data).localeCompare(String(b.data))).forEach(r=>{
+    rows.push([
+      fmtData(r.data),
+      r.carburante||"",
+      r.prezzo!=null?+r.prezzo:"",
+      r.quantita!=null?+r.quantita:"",
+      r.importo!=null?+r.importo:"",
+      r.kmTotali!=null?+r.kmTotali:"",
+      r.kmPercorsi!=null?+r.kmPercorsi:"",
+      r.pieno?"X":"",
+      r.consumo!=null?+r.consumo:"",
+      r.percorso||"", r.note||""
+    ]);
+  });
+  const files=[
+    {name:"[Content_Types].xml", data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'},
+    {name:"_rels/.rels", data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+    {name:"xl/workbook.xml", data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Rifornimenti" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+    {name:"xl/_rels/workbook.xml.rels", data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+    {name:"xl/styles.xml", data:'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font/></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="1"><xf/></cellXfs></styleSheet>'},
+    {name:"xl/worksheets/sheet1.xml", data:sheetXml(rows)}
+  ].map(f=>({name:f.name, data:new TextEncoder().encode(f.data)}));
+  const blob = zipWrite(files);
+  scarica(blob, "Registro_Rifornimenti_"+new Date().toISOString().slice(0,10)+".xlsx");
+  toast("Esportato in .xlsx ✓");
+}
+
+/* ================= ESPORTA SU DRIVE ================= */
+function esportaDrive(){
+  esportaXlsx(); // scarica il file sul PC (e registra l'export per il promemoria)
+  window.open("https://drive.google.com/drive/my-drive", "_blank"); // apre Drive per caricarlo
+}
+
+/* ================= BACKUP JSON ================= */
+function esportaJson(){
+  scarica(new Blob([JSON.stringify(record,null,2)],{type:"application/json"}), "backup_rifornimenti.json");
+  toast("Backup salvato ✓");
+}
+document.getElementById("imp_json").addEventListener("change", ev=>{
+  const f=ev.target.files[0]; ev.target.value="";
+  if (!f) return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    try{
+      const d=JSON.parse(rd.result);
+      if(!Array.isArray(d)) throw 0;
+      record=d; salva(); render();
+      toast("Backup ripristinato ✓");
+    }catch(e){ alert("File JSON non valido"); }
+  };
+  rd.readAsText(f);
+});
+
+function scarica(blob,name){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download=name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  localStorage.setItem("ultimo_export", new Date().toISOString()); // registra l'export
+  checkReminder();
+}
+function checkReminder(){
+  const el = document.getElementById("reminder");
+  if (!el) return;
+  const last = localStorage.getItem("ultimo_export");
+  if (!last) { el.style.display="block"; el.textContent="⚠️ Non hai ancora esportato nessun backup: esporta i dati su Drive."; return; }
+  const giorni = Math.floor((Date.now() - new Date(last)) / 86400000);
+  if (giorni >= 15) { el.style.display="block"; el.textContent="⚠️ Sono passati "+giorni+" giorni dall'ultimo export. Ricordati di esportare il backup su Drive!"; }
+  else el.style.display="none";
+}
+
+/* ================= AVVIO ================= */
+render();
+checkReminder();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
