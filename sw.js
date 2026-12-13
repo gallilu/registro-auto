@@ -1,4 +1,4 @@
-const CACHE = "rifornimenti-v3";
+const CACHE = "rifornimenti-v4";
 const FILES = ["./", "./index.html", "./manifest.json", "./icona.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
