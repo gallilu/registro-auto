@@ -325,6 +325,7 @@ document.getElementById("imp_xlsx").addEventListener("change", async ev=>{
       const C = { data:col(["data"]), carb:col(["carburante","fuel"]), prezzo:col(["prezzo"]),
         qta:col(["quantita","qta","litri"]), imp:col(["importo","costo tot"]), km:col(["km totali"]),
         kmp:col(["km percorsi"]), pieno:col(["pieno"]), perc:col(["percorso"]), note:col(["distributore","note"]) };
+              if (C.carb < 0) continue; // salta i fogli senza colonna Carburante (Riepilogo, Scadenze)
       for (let i=hIdx+1;i<grid.length;i++){
         const g = grid[i];
         const data = parseData(g[C.data]); if (!data) { saltati++; continue; }
