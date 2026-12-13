@@ -104,6 +104,14 @@ function parseData(v){
     return isNaN(d) ? null : dISO(d);
   }
   const s = String(v).trim().replace(/["]/g,"");
+  if (/^\d+(\.\d+)?$/.test(s)) { // seriale Excel salvato come testo
+    const n = parseFloat(s);
+    if (n > 20000 && n < 80000) {
+      const ms = (n - 25569) * 86400000; const d = new Date(ms);
+      return isNaN(d) ? null : dISO(d);
+    }
+    return null;
+  }
   let m = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})/);
   if (m) { let y = +m[3]; if (y < 100) y += 2000; const d = new Date(y, m[2]-1, m[1]); return isNaN(d) ? null : dISO(d); }
   m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -287,7 +295,7 @@ function parseShared(xml){
   return out;
 }
 
-/* ================= IMPORT XLSX ================= */
+/* ================= IMPORT XLSX (legge TUTTI i fogli) ================= */
 document.getElementById("imp_xlsx").addEventListener("change", async ev=>{
   const f = ev.target.files[0]; ev.target.value="";
   if (!f) return;
@@ -295,48 +303,50 @@ document.getElementById("imp_xlsx").addEventListener("change", async ev=>{
     const files = await unzip(await f.arrayBuffer());
     const shared = parseShared(files["xl/sharedStrings.xml"]);
     const sheetNames = Object.keys(files).filter(n=>/^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort();
-    const sheet = sheetNames[sheetNames.length-1]; // ultimo foglio = rifornimenti
-    const xml = files[sheet];
-    const rowXmls = xml.match(/<row\b[^>]*(?:\/>|>[\s\S]*?<\/row>)/g)||[];
-    let grid = [];
-    for (const rx of rowXmls){
-      const cells = rx.match(/<c\b[^>]*(?:\/>|>[\s\S]*?<\/c>)/g)||[];
-      const row = [];
-      for (const cx of cells){ const rm=cx.match(/r="([A-Z]+\d+)"/); if(rm) row[colIndex(rm[1])]=cx; }
-      grid.push(row.map(cx=>cx?cellText(cx,shared):""));
-    }
-    // trova riga intestazione
-    let hIdx=-1;
-    for (let i=0;i<grid.length;i++){ if (grid[i].some(c=>/^\s*data\s*$/i.test(String(c)))) { hIdx=i; break; } }
-    if (hIdx<0) throw new Error("Colonna 'Data' non trovata");
-    const head = grid[hIdx].map(c=>String(c).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""));
-    const col = names=> head.findIndex(h=>names.some(n=>h.includes(n)));
-    const C = { data:col(["data"]), carb:col(["carburante","fuel"]), prezzo:col(["prezzo"]),
-      qta:col(["quantita","qta","litri"]), imp:col(["importo","costo tot"]), km:col(["km totali"]),
-      kmp:col(["km percorsi"]), pieno:col(["pieno"]), perc:col(["percorso"]), note:col(["distributore","note"]) };
     let aggiunti=0, saltati=0;
     const vedi = new Set(record.map(r=>r.data+"|"+r.kmTotali+"|"+r.importo));
-    for (let i=hIdx+1;i<grid.length;i++){
-      const g = grid[i];
-      const data = parseData(g[C.data]); if (!data) { saltati++; continue; }
-      const imp = num(g[C.imp]); const km = num(g[C.km]);
-      const key = data+"|"+km+"|"+imp;
-      if (vedi.has(key)) continue;
-      const pv = num(g[C.pieno]);
-      record.push({
-        id: "imp_"+Date.now()+"_"+Math.random().toString(36).slice(2,8),
-        data,
-        carburante: String(g[C.carb]||"Metano").trim(),
-        prezzo: num(g[C.prezzo]),
-        quantita: num(g[C.qta]),
-        importo: imp,
-        kmTotali: km,
-        kmPercorsi: num(g[C.kmp]),
-        pieno: !!(pv===1 || pv===true || (typeof pv==="string" && /^(x|si|sì|1|vero|pieno)$/i.test(pv.trim()))),
-        percorso: String(g[C.perc]||"").trim(),
-        note: String(g[C.note]||"").trim()
-      });
-      vedi.add(key); aggiunti++;
+    for (const sheet of sheetNames){
+      const xml = files[sheet];
+      if (!xml) continue;
+      const rowXmls = xml.match(/<row\b[^>]*(?:\/>|>[\s\S]*?<\/row>)/g)||[];
+      let grid = [];
+      for (const rx of rowXmls){
+        const cells = rx.match(/<c\b[^>]*(?:\/>|>[\s\S]*?<\/c>)/g)||[];
+        const row = [];
+        for (const cx of cells){ const rm=cx.match(/r="([A-Z]+\d+)"/); if(rm) row[colIndex(rm[1])]=cx; }
+        grid.push(row.map(cx=>cx?cellText(cx,shared):""));
+      }
+      // trova riga intestazione
+      let hIdx=-1;
+      for (let i=0;i<grid.length;i++){ if (grid[i].some(c=>/^\s*data\s*$/i.test(String(c)))) { hIdx=i; break; } }
+      if (hIdx<0) continue; // nessuna colonna Data in questo foglio: passa al successivo
+      const head = grid[hIdx].map(c=>String(c).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""));
+      const col = names=> head.findIndex(h=>names.some(n=>h.includes(n)));
+      const C = { data:col(["data"]), carb:col(["carburante","fuel"]), prezzo:col(["prezzo"]),
+        qta:col(["quantita","qta","litri"]), imp:col(["importo","costo tot"]), km:col(["km totali"]),
+        kmp:col(["km percorsi"]), pieno:col(["pieno"]), perc:col(["percorso"]), note:col(["distributore","note"]) };
+      for (let i=hIdx+1;i<grid.length;i++){
+        const g = grid[i];
+        const data = parseData(g[C.data]); if (!data) { saltati++; continue; }
+        const imp = num(g[C.imp]); const km = num(g[C.km]);
+        const key = data+"|"+km+"|"+imp;
+        if (vedi.has(key)) continue;
+        const pv = num(g[C.pieno]);
+        record.push({
+          id: "imp_"+Date.now()+"_"+Math.random().toString(36).slice(2,8),
+          data,
+          carburante: String(g[C.carb]||"Metano").trim(),
+          prezzo: num(g[C.prezzo]),
+          quantita: num(g[C.qta]),
+          importo: imp,
+          kmTotali: km,
+          kmPercorsi: num(g[C.kmp]),
+          pieno: !!(pv===1 || pv===true || (typeof pv==="string" && /^(x|si|sì|1|vero|pieno)$/i.test(pv.trim()))),
+          percorso: String(g[C.perc]||"").trim(),
+          note: String(g[C.note]||"").trim()
+        });
+        vedi.add(key); aggiunti++;
+      }
     }
     ricalcolaConsumi(); salva(); render();
     toast("Importati "+aggiunti+" rifornimenti ("+saltati+" righe vuote saltate)");
